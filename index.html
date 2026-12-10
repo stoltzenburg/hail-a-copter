@@ -151,7 +151,7 @@ const STG=[
 ];
 const stg=()=>STG[(stage-1)%5];
 let state="title",P,E=[],B=[],S=[],U=[],F=[],R=[],pops=[],boss=null,score=0,lives=3,stage=1,t=0,waveT=1,bombs=2,rushM=0,rushT=0,combo=1,comboT=0,tAll=0,shake=0,msg="",msgT=0,scroll=0,AC=null;
-let cash=0,up={},own={cannon:true},equip="cannon",stageStart=0,hitsTaken=0,maxCombo=1,shotsF=0,shotsH=0,summary=null,livesBought=0;
+let paused=false,cash=0,up={},own={cannon:true},equip="cannon",stageStart=0,hitsTaken=0,maxCombo=1,shotsF=0,shotsH=0,summary=null,livesBought=0;
 const U_=n=>up[n]||0;
 const WEAPONS=[{id:"cannon",name:"Pizza Cannon",desc:"Reliable. Coffee power-ups add barrels.",price:0},{id:"spread",name:"Pigeon Scatter",desc:"Wide fan of shots. Crushes swarms.",price:700},{id:"laser",name:"Subway Laser",desc:"Rapid piercing beam. Hits several enemies.",price:1400}];
 const UPG=[
@@ -186,7 +186,8 @@ $("shop").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!
   beep(600,.08,"triangle",.05,300); renderShop(); });
 function fillInfo(){ $("itemlist").innerHTML=[...WEAPONS.map(w=>[IC[w.id]+" "+w.name,w.desc]),...UPG.map(u=>[IC[u.id]+" "+u.name,u.desc]),["❤️ Spare Pilot","+1 life (max 5)"]].map(([a,b])=>`<div class="it"><b>${a}</b><span>${b}</span></div>`).join(""); }
 fillInfo();
-$("info").onclick=()=>{ $("modal").hidden=false; };
+$("info").onclick=()=>{ if(state==="play")paused=true; $("modal").hidden=false; };
+addEventListener("blur",()=>{ if(state==="play")paused=true; });
 $("close").onclick=()=>{ $("modal").hidden=true; };
 $("modal").addEventListener("click",e=>{ if(e.target.id==="modal")$("modal").hidden=true; });
 addEventListener("keydown",e=>{ if(e.code==="Escape")$("modal").hidden=true; });
@@ -196,7 +197,7 @@ function stageClear(){
   const items=[["Score "+gained+" ÷ 60",Math.floor(gained/60)],["Borough cleared",150+50*stage],["Accuracy "+Math.round(acc*100)+"%",Math.floor(250*Math.max(0,Math.min(1,(acc-.25)/.6)))],["Max combo x"+maxCombo,maxCombo>=5?150:0],["Flawless (no hits)",hitsTaken===0?350:0]];
   const sub=items.reduce((a,b)=>a+b[1],0), pen=Math.min(.6,.2*hitsTaken), total=Math.floor(sub*(1-pen));
   cash+=total; summary={items,pen,total,hits:hitsTaken}; state="shop"; ptr.active=false; beep(660,.4,"triangle",.07,500); renderShop(); }
-function launch(){ if(state!=="shop")return; stage++; t=0; waveT=3; boss=null; E=[];B=[];S=[];U=[]; P.x=W/2;P.y=540;P.inv=2.5; stageBegin(); summary=null; state="play"; say("STAGE "+stage+" · "+stg().name); renderShop(); }
+function launch(){ if(state!=="shop")return; paused=false; stage++; t=0; waveT=3; boss=null; E=[];B=[];S=[];U=[]; P.x=W/2;P.y=540;P.inv=2.5; stageBegin(); summary=null; state="play"; say("STAGE "+stage+" · "+stg().name); renderShop(); }
 function rnd(i){ const s=Math.sin(i*127.1+311.7)*43758.5453; return s-Math.floor(s); }
 function beep(f,d=.08,type="square",v=.04,slide=0){ try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)(); const o=AC.createOscillator(),a=AC.createGain(); o.type=type;o.frequency.value=f; if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),AC.currentTime+d); a.gain.value=v; a.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d); o.connect(a);a.connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){} }
 function burst(x,y,n,cols,sp=160){ for(let i=0;i<n;i++){ const a=Math.random()*6.28,s=30+Math.random()*sp; F.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.4+Math.random()*.5,c:cols[i%cols.length]}); } }
@@ -204,9 +205,11 @@ function pop(x,y,tx){ pops.push({x,y,t:tx,life:1}); }
 function say(m){ msg=m; msgT=2.2; }
 function resetGame(){ score=0;lives=3;stage=1;bombs=2;rushM=0;rushT=0;combo=1;comboT=0;t=0;waveT=1.5;boss=null;E=[];B=[];S=[];U=[];R=[];
   P={x:W/2,y:540,inv:0,shield:0,fire:0,rk:0,w:1,armor:0}; ptr.active=false; cash=0;up={};own={cannon:true};equip="cannon";livesBought=0;summary=null; stageBegin(); renderShop(); }
-function start(){ newRun(); resetGame(); state="play"; say("STAGE 1 · "+stg().name); renderShop(); }
+function start(){ paused=false; newRun(); resetGame(); state="play"; say("STAGE 1 · "+stg().name); renderShop(); }
 addEventListener("keydown",e=>{ if(e.target===nameEl)return; keys[e.code]=true;
   if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();
+  if(e.code==="KeyP"&&state==="play"){ paused=!paused; return; }
+  if(state==="play"&&paused)return;
   if(state==="shop"){ if(e.code==="Enter"||e.code==="Space")launch(); return; }
   if(state!=="play"){ if(e.code==="Space"||e.code==="Enter")start(); return; }
   if(e.code==="Space"||e.code==="KeyB")bomb(); if(e.code==="ShiftLeft"||e.code==="ShiftRight"||e.code==="KeyR")rush(); });
@@ -400,6 +403,7 @@ function draw(){
     g.fillStyle="#334155"; g.font="800 9.5px system-ui,sans-serif"; g.textAlign="center"; g.fillText(rushT>0?"RUSH HOUR ACTIVE":(rushM>=100?"RUSH HOUR READY · SHIFT":"RUSH METER"),W/2,my-5); }
   if(boss){ pill(60,66,W-120,30); g.fillStyle="#e2e8f0"; g.beginPath(); g.roundRect(72,82,W-144,8,4); g.fill(); g.fillStyle="#e11d48"; g.beginPath(); g.roundRect(72,82,Math.max(2,(W-144)*Math.max(0,boss.hp/boss.maxhp)),8,4); g.fill(); g.fillStyle="#334155"; g.font="800 10px system-ui,sans-serif"; g.textAlign="center"; g.fillText(stg().boss,W/2,78); }
   if(msgT>0){ const a=Math.min(1,msgT); g.textAlign="center"; g.font="bold 24px system-ui"; g.lineWidth=6; g.strokeStyle=`rgba(255,255,255,${a})`; g.strokeText(msg,W/2,260); g.fillStyle=`rgba(31,41,55,${a})`; g.fillText(msg,W/2,260); }
+  if(paused&&state==="play")drawPause();
   if(state==="shop")drawShopOverlay(); else if(state!=="play"){ card(60,150,W-120,300); g.textAlign="center";
     g.fillStyle="#e4572e"; g.font="bold 34px system-ui"; g.fillText(state==="over"?"GAME OVER":"RUSH HOUR RAIDERS",W/2,228);
     g.fillStyle="#1f2937"; g.font="15px system-ui"; g.fillText(state==="over"?"Final score "+score+" · stage "+stage+" · sent to the live board":"Fly your taxi-copter across the five boroughs.",W/2,264);
@@ -407,6 +411,7 @@ function draw(){
     if(Math.floor(tAll*2)%2===0){ g.fillStyle="#0f766e"; g.font="bold 16px system-ui"; g.fillText("PRESS SPACE / TAP TO "+(state==="over"?"RETRY":"START"),W/2,372); }
      }
 }
+function drawPause(){ g.fillStyle="#0f172a40"; g.fillRect(0,0,W,H); card(130,230,W-260,170); g.textAlign="center"; g.fillStyle="#0f172a"; g.font="800 30px system-ui,sans-serif"; g.fillText("PAUSED",W/2,292); g.fillStyle="#64748b"; g.font="600 14px system-ui,sans-serif"; g.fillText("Press P to resume",W/2,326); g.fillText("Score "+score+" · Stage "+stage,W/2,354); }
 function drawShopOverlay(){
   card(70,90,W-140,420); g.textAlign="center";
   g.fillStyle=stg().accent; g.font="bold 26px system-ui"; g.fillText(stg().name+" CLEARED!",W/2,132);
@@ -418,7 +423,7 @@ function drawShopOverlay(){
   if(Math.floor(tAll*2)%2===0){ g.fillStyle="#e4572e"; g.font="bold 15px system-ui"; g.fillText("ENTER = LAUNCH STAGE "+(stage+1),W/2,y+92); }
 }
 let last=performance.now(); resetGame();
-function loop(tm){ const dt=Math.min(.033,(tm-last)/1000); last=tm; if(state==="play")update(dt); else { tAll+=dt; scroll+=40*dt; } fxUpdate(dt); draw(); requestAnimationFrame(loop); }
+function loop(tm){ const dt=Math.min(.033,(tm-last)/1000); last=tm; if(state==="play"){ if(!paused)update(dt); else tAll+=dt; } else { tAll+=dt; scroll+=40*dt; } fxUpdate(dt); draw(); requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
 </script>
 </body>
