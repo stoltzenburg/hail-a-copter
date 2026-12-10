@@ -215,7 +215,7 @@ addEventListener("keydown",e=>{ if(e.target===nameEl)return; keys[e.code]=true;
   if(e.code==="Space"||e.code==="KeyB")bomb(); if(e.code==="ShiftLeft"||e.code==="ShiftRight"||e.code==="KeyR")rush(); });
 addEventListener("keyup",e=>keys[e.code]=false);
 function cvPos(e){ const r=cv.getBoundingClientRect(); return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}; }
-cv.addEventListener("pointerdown",e=>{ if(state==="shop")return; if(state!=="play"){start();return;} ptr.active=true; const p=cvPos(e); ptr.x=p.x; ptr.y=p.y-50; try{cv.setPointerCapture(e.pointerId)}catch(_){} });
+cv.addEventListener("pointerdown",e=>{ if(state==="play"&&paused){ paused=false; return; } if(state==="shop")return; if(state!=="play"){start();return;} ptr.active=true; const p=cvPos(e); ptr.x=p.x; ptr.y=p.y-50; try{cv.setPointerCapture(e.pointerId)}catch(_){} });
 cv.addEventListener("pointermove",e=>{ if(!ptr.active)return; const p=cvPos(e); ptr.x=p.x; ptr.y=p.y-50; });
 addEventListener("pointerup",()=>ptr.active=false);
 document.querySelectorAll("#pad button").forEach(b=>b.addEventListener("pointerdown",e=>{ e.preventDefault(); e.stopPropagation(); if(state==="shop")return; if(state!=="play"){start();return;} b.dataset.a==="bomb"?bomb():rush(); }));
@@ -411,7 +411,7 @@ function draw(){
     if(Math.floor(tAll*2)%2===0){ g.fillStyle="#0f766e"; g.font="bold 16px system-ui"; g.fillText("PRESS SPACE / TAP TO "+(state==="over"?"RETRY":"START"),W/2,372); }
      }
 }
-function drawPause(){ g.fillStyle="#0f172a40"; g.fillRect(0,0,W,H); card(130,230,W-260,170); g.textAlign="center"; g.fillStyle="#0f172a"; g.font="800 30px system-ui,sans-serif"; g.fillText("PAUSED",W/2,292); g.fillStyle="#64748b"; g.font="600 14px system-ui,sans-serif"; g.fillText("Press P to resume",W/2,326); g.fillText("Score "+score+" · Stage "+stage,W/2,354); }
+function drawPause(){ g.fillStyle="#0f172a40"; g.fillRect(0,0,W,H); card(130,230,W-260,170); g.textAlign="center"; g.fillStyle="#0f172a"; g.font="800 30px system-ui,sans-serif"; g.fillText("PAUSED",W/2,292); g.fillStyle="#64748b"; g.font="600 14px system-ui,sans-serif"; g.fillText("Press P or click the map to resume",W/2,326); g.fillText("Score "+score+" · Stage "+stage,W/2,354); }
 function drawShopOverlay(){
   card(70,90,W-140,420); g.textAlign="center";
   g.fillStyle=stg().accent; g.font="bold 26px system-ui"; g.fillText(stg().name+" CLEARED!",W/2,132);
