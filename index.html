@@ -52,6 +52,17 @@
   .foot{font-size:11px;color:var(--mute);margin:0 4px;line-height:1.5}
   #pad{display:none;position:absolute;bottom:34px;left:0;right:0;justify-content:space-between;padding:0 16px;pointer-events:none}
   #pad button{pointer-events:auto;width:62px;height:62px;font-size:24px;border-radius:50%;border:1px solid #ffffffaa;background:#ffffffb8;backdrop-filter:blur(8px);box-shadow:0 8px 20px -8px #0f172a88}
+  #info{width:36px;height:36px;border-radius:50%;border:1.5px solid #cbd5e1;background:#fff;color:var(--teal);font:italic 800 17px Georgia,serif;cursor:pointer;box-shadow:0 4px 10px -4px #0f172a55;transition:.15s}
+  #info:hover{background:var(--teal);color:#fff;border-color:var(--teal)}
+  #modal{position:fixed;inset:0;background:#0f172a66;backdrop-filter:blur(6px);display:grid;place-items:center;z-index:50;padding:16px}
+  #modal[hidden]{display:none}
+  .sheet{position:relative;background:#fff;border-radius:22px;padding:22px 24px;max-width:520px;width:100%;max-height:88vh;overflow:auto;box-shadow:0 40px 80px -20px #0f172a99;font-size:13px;line-height:1.55;color:#334155}
+  .sheet h3{margin:0 0 6px;font-size:20px;color:var(--ink);letter-spacing:-.02em}
+  .sheet h4{margin:16px 0 4px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+  .sheet p{margin:0}
+  #close{position:absolute;top:14px;right:14px;width:32px;height:32px;border-radius:50%;border:0;background:#f1f5f9;cursor:pointer;font-size:14px}
+  .sheet .keys{margin:10px 0 0}
+  .sheet .it{display:flex;gap:8px;padding:5px 0;border-bottom:1px solid #eef2f6} .sheet .it b{min-width:140px;color:var(--ink)}
   @media (pointer:coarse){#pad{display:flex}}
   @media (max-width:900px){#side{width:min(96vw,600px)}}
 </style>
@@ -63,18 +74,25 @@
   <div id="pad"><button data-a="bomb">💥</button><button data-a="rush">⚡</button></div>
 </section>
 <aside id="side">
-  <header class="brand"><div class="logo">🚕</div><div><h1>Rush Hour Raiders</h1><p>NYC arcade shoot-'em-up · Supabase Builder Day</p></div></header>
+  <header class="brand"><div class="logo">🚕</div><div style="flex:1"><h1>Rush Hour Raiders</h1></div><button id="info" aria-label="How to play" title="How to play">i</button></header>
   <div class="card">
     <div class="cardhead"><h2>Pilot</h2><span id="online"></span></div>
     <input id="name" maxlength="12" placeholder="Callsign" autocomplete="off">
-    <div class="keys"><span><kbd>Drag</kbd> / <kbd>WASD</kbd> fly</span><span><kbd>Space</kbd> horn bomb</span><span><kbd>Shift</kbd> Rush Hour</span></div>
-    <p class="tips">Graze bullets to charge Rush. ☕ power-up · 🍕 extra horn · 🎫 shield. Clear a borough to earn cash; every hit costs 20% of the payout.</p>
   </div>
   <div class="card"><div class="cardhead"><h2>Hangar</h2></div><div id="shop"></div></div>
   <div class="card"><div class="cardhead"><h2>Live leaderboard</h2></div><ol id="lb"></ol><div id="status">connecting…</div></div>
-  <p class="foot">Built on Supabase: Postgres + RLS, Realtime (live board + presence), Edge Functions. Hosted on Vercel; scores verified server-side.</p>
 </aside>
 </main>
+<div id="modal" hidden><div class="sheet"><button id="close" aria-label="Close">✕</button>
+  <h3>How to play</h3>
+  <p>Fly the taxi-copter over the five boroughs, destroy everything, and beat the giant rat boss to clear each borough.</p>
+  <div class="keys"><span><kbd>Drag</kbd> / <kbd>WASD</kbd> fly (auto-fire)</span><span><kbd>Space</kbd> horn bomb</span><span><kbd>Shift</kbd> Rush Hour</span></div>
+  <h4>Rush Hour</h4><p>Graze enemy bullets and chain kills to fill the meter, then activate it for slow-motion, double score and rapid fire.</p>
+  <h4>Pickups</h4><p>☕ weapon power-up · 🍕 extra horn bomb · 🎫 shield</p>
+  <h4>Cash &amp; the Hangar</h4><p>Clearing a borough pays out from your score, accuracy, a x5 combo and a no-hit bonus. Every hit you take costs 20% of the payout. Spend it on weapons and copter upgrades between stages.</p>
+  <h4>Hangar items</h4><div id="itemlist"></div>
+  <h4>Built with</h4><p>Supabase Postgres + RLS, Realtime (live leaderboard and presence), Edge Functions. Hosted on Vercel with server-side score verification.</p>
+</div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 // ---------- Supabase ----------
@@ -149,13 +167,13 @@ const cost=u=>Math.round(u.base*Math.pow(1+U_(u.id)*.85,1.4)/10)*10;
 function renderShop(){
   const el=$("shop"); if(!el)return; const open=state==="shop";
   let h=`<div class="cash">$ ${cash}</div>`;
-  if(!open) h+=`<div class="lock">🔒 The Hangar opens when you clear a borough. Cash comes from score, accuracy, combos and a no-hit bonus. Every hit costs 20% of the payout.</div>`;
+  if(!open) h+=`<div class="lock">🔒 Locked · clear a borough to shop</div>`;
   else if(summary) h+=`<div class="lock" style="background:#d1fae5;color:#065f46">Payout +$${summary.total}${summary.pen?` (−${Math.round(summary.pen*100)}% for ${summary.hits} hit${summary.hits>1?"s":""})`:" · flawless!"}</div>`;
   h+=`<h3>Weapons</h3>`;
-  for(const w of WEAPONS){ const eq=equip===w.id; h+=`<div class="row"><span class="ic">${IC[w.id]}</span><div class="tx"><b>${w.name}</b><small>${w.desc}</small></div>`+(eq?`<button disabled>EQUIPPED</button>`:own[w.id]?`<button class="eq" data-eq="${w.id}" ${open?"":"disabled"}>EQUIP</button>`:`<button data-buyw="${w.id}" ${open&&cash>=w.price?"":"disabled"}>$${w.price}</button>`)+`</div>`; }
+  for(const w of WEAPONS){ const eq=equip===w.id; h+=`<div class="row" title="${w.desc}"><span class="ic">${IC[w.id]}</span><div class="tx"><b>${w.name}</b></div>`+(eq?`<button disabled>EQUIPPED</button>`:own[w.id]?`<button class="eq" data-eq="${w.id}" ${open?"":"disabled"}>EQUIP</button>`:`<button data-buyw="${w.id}" ${open&&cash>=w.price?"":"disabled"}>$${w.price}</button>`)+`</div>`; }
   h+=`<h3>Copter upgrades</h3>`;
-  for(const u of UPG){ const l=U_(u.id); h+=`<div class="row"><span class="ic">${IC[u.id]}</span><div class="tx"><b>${u.name}</b><span class="pips">${"■".repeat(l)}${"□".repeat(u.max-l)}</span><small>${u.desc}</small></div>`+(l>=u.max?`<button disabled>MAX</button>`:`<button data-buyu="${u.id}" ${open&&cash>=cost(u)?"":"disabled"}>$${cost(u)}</button>`)+`</div>`; }
-  const lc=500+250*livesBought; h+=`<div class="row"><span class="ic">❤️</span><div class="tx"><b>Spare Pilot</b><small>+1 life (max 5)</small></div><button data-life="1" ${open&&cash>=lc&&lives<5?"":"disabled"}>$${lc}</button></div>`;
+  for(const u of UPG){ const l=U_(u.id); h+=`<div class="row" title="${u.desc}"><span class="ic">${IC[u.id]}</span><div class="tx"><b>${u.name}</b><span class="pips">${"■".repeat(l)}${"□".repeat(u.max-l)}</span></div>`+(l>=u.max?`<button disabled>MAX</button>`:`<button data-buyu="${u.id}" ${open&&cash>=cost(u)?"":"disabled"}>$${cost(u)}</button>`)+`</div>`; }
+  const lc=500+250*livesBought; h+=`<div class="row"><span class="ic">❤️</span><div class="tx"><b>Spare Pilot</b></div><button data-life="1" ${open&&cash>=lc&&lives<5?"":"disabled"}>$${lc}</button></div>`;
   if(open) h+=`<button id="launch" class="eq">LAUNCH STAGE ${stage+1} ▶ (Enter)</button>`;
   el.innerHTML=h;
 }
@@ -166,6 +184,12 @@ $("shop").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!
   else if(d.buyu){ const u=UPG.find(x=>x.id===d.buyu), c=cost(u); if(cash>=c&&U_(u.id)<u.max){ cash-=c; up[u.id]=U_(u.id)+1; if(u.id==="arm")P.armor=up.arm; if(u.id==="horn")bombs=Math.max(bombs,2+up.horn); } }
   else if(d.life){ const lc=500+250*livesBought; if(cash>=lc&&lives<5){cash-=lc;lives++;livesBought++;} }
   beep(600,.08,"triangle",.05,300); renderShop(); });
+function fillInfo(){ $("itemlist").innerHTML=[...WEAPONS.map(w=>[IC[w.id]+" "+w.name,w.desc]),...UPG.map(u=>[IC[u.id]+" "+u.name,u.desc]),["❤️ Spare Pilot","+1 life (max 5)"]].map(([a,b])=>`<div class="it"><b>${a}</b><span>${b}</span></div>`).join(""); }
+fillInfo();
+$("info").onclick=()=>{ $("modal").hidden=false; };
+$("close").onclick=()=>{ $("modal").hidden=true; };
+$("modal").addEventListener("click",e=>{ if(e.target.id==="modal")$("modal").hidden=true; });
+addEventListener("keydown",e=>{ if(e.code==="Escape")$("modal").hidden=true; });
 function stageBegin(){ stageStart=score; hitsTaken=0; maxCombo=1; shotsF=0; shotsH=0; P.armor=U_("arm"); bombs=Math.max(bombs,2+U_("horn")); }
 function stageClear(){
   const gained=score-stageStart, acc=shotsF?Math.min(1,shotsH/shotsF):0;
@@ -379,10 +403,9 @@ function draw(){
   if(state==="shop")drawShopOverlay(); else if(state!=="play"){ card(60,150,W-120,300); g.textAlign="center";
     g.fillStyle="#e4572e"; g.font="bold 34px system-ui"; g.fillText(state==="over"?"GAME OVER":"RUSH HOUR RAIDERS",W/2,228);
     g.fillStyle="#1f2937"; g.font="15px system-ui"; g.fillText(state==="over"?"Final score "+score+" · stage "+stage+" · sent to the live board":"Fly your taxi-copter across the five boroughs.",W/2,264);
-    g.fillStyle="#64748b"; g.fillText("Drag / arrows to fly (auto-fire) · Space = horn bomb · Shift = Rush Hour",W/2,292);
-    g.fillText("Graze bullets to charge the Rush meter. Beat the boss each borough.",W/2,316);
+    g.fillStyle="#64748b"; g.fillText("Tap the ⓘ button for controls and tips",W/2,300);
     if(Math.floor(tAll*2)%2===0){ g.fillStyle="#0f766e"; g.font="bold 16px system-ui"; g.fillText("PRESS SPACE / TAP TO "+(state==="over"?"RETRY":"START"),W/2,372); }
-    g.fillStyle="#e4572e"; g.font="12px system-ui"; g.fillText("Welcome to New York. Please hold on.",W/2,415); }
+     }
 }
 function drawShopOverlay(){
   card(70,90,W-140,420); g.textAlign="center";
@@ -392,7 +415,6 @@ function drawShopOverlay(){
   if(summary&&summary.pen){ g.textAlign="left"; g.fillStyle="#e11d48"; g.fillText("Damage penalty ("+summary.hits+" hit"+(summary.hits>1?"s":"")+")",100,y); g.textAlign="right"; g.fillText("−"+Math.round(summary.pen*100)+"%",W-100,y); y+=26; }
   g.fillStyle="#e2e8f0"; g.fillRect(100,y-8,W-200,2); y+=18; g.textAlign="left"; g.fillStyle="#0f766e"; g.font="bold 20px system-ui"; g.fillText("TOTAL",100,y); g.textAlign="right"; g.fillText("+$"+(summary?summary.total:0),W-100,y);
   g.textAlign="center"; g.fillStyle="#1f2937"; g.font="bold 15px system-ui"; g.fillText("Wallet: $"+cash,W/2,y+36);
-  g.fillStyle="#64748b"; g.font="13px system-ui"; g.fillText("Spend it in the HANGAR (beside / below the map)",W/2,y+62);
   if(Math.floor(tAll*2)%2===0){ g.fillStyle="#e4572e"; g.font="bold 15px system-ui"; g.fillText("ENTER = LAUNCH STAGE "+(stage+1),W/2,y+92); }
 }
 let last=performance.now(); resetGame();
