@@ -37,13 +37,13 @@
   <h1>🍕 PIZZA RAT KONG</h1>
   <small>A delivery courier climbs a Manhattan scaffold to rescue the pie from Pizza Rat. Dodge the rolling trash cans.</small>
   <h2>Controls</h2>
-  <small>←/→ move · ↑/↓ ladders · Space jump (twice = double jump) · Shift/Z dash through hazards · X throw pizza.<br>☕ gives smash mode + 3 slices. Hit Pizza Rat to unlock the roof ladder. Avoid steam vents &amp; bouncing bagels. Chain jumps/dashes for combo multipliers.</small>
+  <small>←/→ move · ↑/↓ ladders · Space jump (twice = double jump) · Shift/Z dash through hazards · X throw pizza.<br>☕ gives smash mode + 3 slices. Hit Pizza Rat to unlock the roof ladder. Stomp scurrying rats (or dash through them). Avoid steam vents, bouncing bagels &amp; falling trash bags (red ! = incoming). Chain jumps/dashes for combo multipliers.</small>
   <h2>Your name</h2>
   <input id="name" maxlength="12" placeholder="courier name">
   <h2>🏆 Live NYC leaderboard</h2>
   <ol id="lb"></ol>
   <div id="status">connecting…</div>
-  <small>Built on Supabase: Postgres + Row Level Security + Realtime.</small>
+  <small>Supabase: Postgres + RLS + Realtime + Edge Functions. Hosted on Vercel; scores verified server-side.</small>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -72,12 +72,19 @@ function initSB(){
     board.push(p.new); board.sort((a,b)=>b.score-a.score); board = board.slice(0,10); renderLB(board,p.new.id);
   }).subscribe(s=>{ if(s==="SUBSCRIBED") $("status").textContent="● live (Supabase Realtime)"; });
 }
+let runToken=null;
+async function newRun(){ try{ const r=await fetch("/api/start"); runToken=(await r.json()).token; }catch(e){ runToken=null; } }
 async function submitScore(score, level){
   const name = (nameEl.value.trim() || "Anon Rat").slice(0,12);
   localStorage.setItem("prk-name", name);
-  if(!sb){ board.push({id:Date.now(),name,score,level}); board.sort((a,b)=>b.score-a.score); board=board.slice(0,10); localStorage.setItem("prk-local",JSON.stringify(board)); renderLB(board); return; }
-  const {error} = await sb.from("scores").insert({name,score,level});
-  if(error) $("status").textContent = "submit failed: "+error.message;
+  try{
+    const r = await fetch("/api/score",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name,score,level,token:runToken})});
+    if(!r.ok) throw new Error((await r.json()).error||r.status);
+    $("status").textContent="● live (Supabase Realtime) · score verified";
+  }catch(e){
+    $("status").textContent="score not saved: "+e.message;
+    board.push({id:Date.now(),name,score,level}); board.sort((a,b)=>b.score-a.score); board=board.slice(0,10); renderLB(board);
+  }
 }
 initSB();
 
@@ -112,18 +119,19 @@ document.querySelectorAll("#pad button").forEach(b=>{
 cv.addEventListener("click",()=>{ if(state!=="play") start(); });
 
 let ratHP=3,ratMax=3,ratDown=false,ratFlash=0,shots=[],combo=1,comboT=0,vents=[],jumpHeld=false,dashHeld=false,shotHeld=false,justJ=false;
+let rats=[],drops=[],ratSpawnT=3,dropT=4;
 let state="title", P, barrels, items, score, lives, level, spawnT, ratT, power, msg="", msgT=0, tAll=0, bonus;
 function resetLevel(keep){
   const ammo=keep&&P?P.ammo:0;
   P={x:60,y:600,vy:0,face:1,ground:true,row:0,climb:null,dead:0,anim:0,jumps:0,dash:0,dashCd:0,ammo};
   barrels=[]; cabT=6; spawnT=1.5; ratT=0; power=0; bonus=5000;
-  shots=[]; combo=1; comboT=0;
+  shots=[]; combo=1; comboT=0; rats=[]; drops=[]; ratSpawnT=3; dropT=4;
   if(!keep){ ratMax=ratHP=Math.min(6,2+level); ratDown=false;
     items=[{x:400,row:2,got:false},{x:80,row:4,got:false},{x:330,row:1,got:false},{x:130,row:3,got:false}];
     vents=[{row:1,x:230,ph:0},{row:3,x:250,ph:1.2},{row:2,x:300,ph:2.1},{row:4,x:150,ph:.6}].slice(0,Math.min(4,level+1)); }
   say("Grab ☕ · throw pizza (X) at the rat to unlock the roof!");
 }
-function start(){ if(state==="over"||state==="title"){score=0;lives=3;level=1;} resetLevel(); state="play"; }
+function start(){ newRun(); if(state==="over"||state==="title"){score=0;lives=3;level=1;} resetLevel(); state="play"; }
 function say(t){msg=t;msgT=1.8}
 
 function rowAt(x,y,tol){ // platform whose surface is near y, containing x
@@ -209,6 +217,21 @@ function update(dt){
     else if(!b.scored && !P.ground && Math.abs(dx)<12 && P.y<b.y-10 && P.y>b.y-50){ b.scored=true; const pts=100*combo; score+=pts; pop(b.x,b.y-20,"+"+pts+(combo>1?" x"+combo:"")); combo=Math.min(8,combo+1); comboT=4; beep(700,.06,"square",.04,200); }
     if(b.row===0 && !b.fall && !cab && b.x<14) b.dead=true;
   }
+  ratSpawnT-=dt; if(ratSpawnT<=0&&rats.length<2+Math.min(2,level)){ ratSpawnT=4+Math.random()*3; const row=1+(Math.random()*5|0), r=rowDefs[row], left=Math.random()<.5; rats.push({row,x:left?r.x0+4:r.x1-4,dir:left?1:-1,anim:0}); }
+  for(const q of rats){ const r=rowDefs[q.row]; if(P.row===q.row&&P.ground&&!P.climb) q.dir=P.x>q.x?1:-1; q.x+=q.dir*(55+level*6)*dt; q.anim+=dt*14;
+    if(q.x<r.x0+2){q.x=r.x0+2;q.dir=1} if(q.x>r.x1-2){q.x=r.x1-2;q.dir=-1} q.y=r.y(q.x);
+    const dx=Math.abs(P.x-q.x), dy=P.y-q.y;
+    if(dx<13 && dy>-26 && dy<4){
+      if(P.dash>0||power>0){ q.dead=true; score+=250; pop(q.x,q.y-14,"+250"); burst(q.x,q.y-4,10,["#7d8590","#d98a9a"]); beep(300,.1,"square",.05,200); }
+      else if(!P.ground&&P.vy>0&&dy<-4){ q.dead=true; P.vy=-230; P.jumps=1; const pts=200*combo; score+=pts; pop(q.x,q.y-14,"STOMP +"+pts); combo=Math.min(8,combo+1); comboT=4; burst(q.x,q.y-4,10,["#7d8590","#d98a9a"]); beep(240,.12,"square",.06,300); }
+      else die(); } }
+  rats=rats.filter(q=>!q.dead);
+  dropT-=dt; if(level>=2&&dropT<=0&&P.ground){ dropT=Math.max(2,4.6-level*.4); const row=P.row, x=Math.max(30,Math.min(W-30,P.x+(Math.random()-.5)*140)), r=rowDefs[row]; if(row<6&&x>=r.x0+10&&x<=r.x1-10) drops.push({x,row,t:1.1,y:-99}); }
+  for(const d of drops){ const sy=rowDefs[d.row].y(d.x);
+    if(d.t>0){ d.t-=dt; if(d.t<=0) d.y=rowDefs[d.row+1].y(d.x)+6; }
+    else { d.y+=520*dt; if(d.y>=sy){ d.done=true; burst(d.x,sy-4,12,["#2f8f4e","#111","#9aa3ad"]); beep(100,.12,"sawtooth",.05,-40); shake=Math.max(shake,3); }
+      else if(Math.abs(P.x-d.x)<12 && d.y>P.y-30 && d.y-16<P.y && P.dash<=0){ d.done=true; die(); } } }
+  drops=drops.filter(d=>!d.done);
   for(const v of vents){ const c=(tAll+v.ph)%3.4; v.on=c>2.4; v.warn=c>1.8&&c<=2.4; const sy=rowDefs[v.row].y(v.x); if(v.on&&P.dash<=0&&Math.abs(P.x-v.x)<10&&P.y>sy-70&&P.y<=sy+3) die(); }
   barrels=barrels.filter(b=>!b.dead && b.y<H+60);
 }
@@ -310,6 +333,13 @@ function drawBagel(b){ const y=b.y-(b.hy||0); ell(b.x,b.y+8,9,3,"#0005"); g.save
 function drawVent(v){ const sy=rowDefs[v.row].y(v.x); g.fillStyle="#333"; g.fillRect(v.x-9,sy-3,18,4);
   if(v.warn){ for(let i=0;i<4;i++){ const t=(tAll*3+i*.25)%1; g.fillStyle=`rgba(255,255,255,${.5-t*.5})`; g.beginPath(); g.arc(v.x+Math.sin(i*3+tAll*5)*3,sy-6-t*22,3+t*3,0,7); g.fill(); } }
   if(v.on){ const gr=g.createLinearGradient(0,sy,0,sy-70); gr.addColorStop(0,"rgba(255,255,255,.85)"); gr.addColorStop(1,"rgba(255,255,255,0)"); g.fillStyle=gr; g.beginPath(); g.moveTo(v.x-6,sy-2); g.lineTo(v.x-12-Math.sin(tAll*30)*2,sy-70); g.lineTo(v.x+12,sy-70); g.lineTo(v.x+6,sy-2); g.fill(); } }
+function drawSmallRat(q){ g.save(); g.translate(q.x,q.y); g.scale(q.dir,1); const l=Math.sin(q.anim)*2;
+  g.strokeStyle="#d98a9a"; g.lineWidth=1.5; g.beginPath(); g.moveTo(-8,-5); g.quadraticCurveTo(-14,-2+l,-16,-8); g.stroke();
+  ell(0,-6,8,5,"#6c7480"); ell(8,-7,4.5,3.5,"#7d8590"); ell(11.5,-7,1.5,1.5,"#f08aa0"); ell(6,-11,2.5,3,"#d98a9a"); ell(8,-8,1,1,"#fff");
+  g.fillStyle="#4a5058"; g.fillRect(-4+l,-2,3,2); g.fillRect(3-l,-2,3,2); g.restore(); }
+function drawDrop(d){ const sy=rowDefs[d.row].y(d.x);
+  if(d.t>0){ const a=.4+.4*Math.sin(tAll*20); g.fillStyle=`rgba(255,40,40,${a})`; g.beginPath(); g.ellipse(d.x,sy-1,13,4,0,0,7); g.fill(); g.fillStyle="#fff"; g.font="bold 12px ui-monospace,monospace"; g.textAlign="center"; g.fillText("!",d.x,sy-8); }
+  else { g.save(); g.translate(d.x,d.y-8); g.rotate(Math.sin(d.y*.1)*.2); ell(0,0,10,9,"#1f2a22"); ell(-2,-2,5,4,"#2f8f4e55"); g.fillStyle="#111"; g.fillRect(-3,-11,6,4); g.restore(); } }
 function drawCup(x,y){ const f=Math.sin(tAll*3)*1.5; g.save(); g.translate(x,y+f);
   g.fillStyle="#fff"; g.beginPath(); g.moveTo(-6,-10); g.lineTo(6,-10); g.lineTo(4,2); g.lineTo(-4,2); g.fill();
   g.fillStyle="#2a6fd6"; g.fillRect(-5.5,-6,11,4); g.fillStyle="#6b3f1f"; g.fillRect(-6,-12,12,3);
@@ -351,6 +381,7 @@ function draw(){
 
   for(const it of items) if(!it.got) drawCup(it.x,rowDefs[it.row].y(it.x)-14);
   for(const b of barrels) b.kind===2?drawCab(b):b.kind===3?drawBagel(b):drawCan(b);
+  drops.forEach(drawDrop); rats.forEach(drawSmallRat);
   drawPlayer();
   for(const p of parts){ g.fillStyle=p.c; g.globalAlpha=Math.max(0,p.life*2); g.fillRect(p.x,p.y,3,3);} g.globalAlpha=1;
   g.textAlign="center"; g.font="bold 13px ui-monospace,monospace"; for(const p of pops){ g.fillStyle=`rgba(255,226,122,${p.life})`; g.fillText(p.t,p.x,p.y-(1-p.life)*30); }
