@@ -363,6 +363,19 @@ function drawTrain(tr){
   for(let i=0;i<4;i++){ const cx=x0+i*95; g.fillStyle="#cbd5e1"; g.beginPath(); g.roundRect(cx,tr.y-16,90,32,6); g.fill(); g.fillStyle="#2563eb"; g.fillRect(cx,tr.y-3,90,6); g.fillStyle="#7dd3fc"; for(let w=0;w<4;w++)g.fillRect(cx+8+w*20,tr.y-12,12,7); }
   g.fillStyle="#fde047"; g.fillRect(tr.dir>0?hx-4:hx,tr.y-4,4,8);
 }
+const GLOW=(()=>{ const c=document.createElement("canvas"); c.width=c.height=64; const x=c.getContext("2d"); const r=x.createRadialGradient(32,32,0,32,32,32); r.addColorStop(0,"rgba(255,226,140,.95)"); r.addColorStop(.25,"rgba(255,200,90,.45)"); r.addColorStop(1,"rgba(255,180,60,0)"); x.fillStyle=r; x.fillRect(0,0,64,64); return c; })();
+function applyLight(BH,base){
+  const p=(state==="play"||state==="shop"||state==="over")?(boss?1:Math.min(1,t/44)):0;
+  const sm=(a,b,v)=>{ const k=Math.max(0,Math.min(1,(v-a)/(b-a))); return k*k*(3-2*k); };
+  const n=sm(.3,1,p), dusk=Math.sin(Math.PI*Math.max(0,Math.min(1,(p-.05)/.6)));
+  g.fillStyle="rgba(15,23,42,"+(.16+.5*n)+")"; g.fillRect(0,0,W,H);
+  if(dusk>0.02){ g.fillStyle="rgba(251,146,60,"+(dusk*.2)+")"; g.fillRect(0,0,W,H); }
+  if(n>.12){ g.fillStyle="rgba(30,27,75,"+(n*.28)+")"; g.fillRect(0,0,W,H);
+    g.save(); g.globalCompositeOperation="lighter"; g.globalAlpha=Math.min(.6,n*.8);
+    const n0=Math.floor(scroll/BH);
+    for(let k=-1;k<=Math.ceil(H/BH)+1;k++){ const y=k*BH+base-BH+BH-12; for(let x=50;x<W;x+=120){ g.drawImage(GLOW,x-15,y-15,30,30); } for(let c=0;c<5;c++){ g.drawImage(GLOW,c*120+108-11,k*BH+base-BH+34-11,22,22); } }
+    g.restore(); }
+}
 function drawBg(){
   const S_=stg(), BH=104, base=scroll%BH, n0=Math.floor(scroll/BH);
   g.fillStyle=S_.ground; g.fillRect(0,0,W,H);
@@ -380,6 +393,7 @@ function drawBg(){
     g.fillStyle=S_.road; g.fillRect(0,y+BH-24,W,24); g.fillStyle="#ffffffaa"; for(let x=0;x<W;x+=40)g.fillRect(x,y+BH-13,20,2);
     for(let c=0;c<5;c++){ g.fillStyle=S_.road; g.fillRect(c*120+96,y,24,BH-24); }
     for(let j=0;j<2;j++){ const cx=((rnd(seed+j*5)*W+tAll*(j?50:-40))%W+W)%W; g.fillStyle=["#ffd000","#ef4444","#3b82f6","#fff"][(rnd(seed+j)*4|0)]; g.fillRect(cx,y+BH-20+j*9,14,7); } }
+  applyLight(BH,base);
 }
 function drawPlayer(){
   if(P.inv>0&&((tAll*16)|0)%2)return; shadow(P.x,P.y,16,8);
