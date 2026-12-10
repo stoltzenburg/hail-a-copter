@@ -1,4 +1,4 @@
-# 🚕 Rush Hour Raiders
+# 🚕 Hail a Copter
 A NYC arcade shoot-'em-up, built for Supabase Builder Day NYC (10 Dec 2026).
 Fly a taxi-copter over the five boroughs, shoot drones, pigeons, garbage trucks and blimps, graze bullets to charge **Rush Hour** (slow-mo, x2 score), and beat a giant rat boss in every borough.
 

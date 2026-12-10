@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>Rush Hour Raiders — NYC</title>
+<title>Hail a Copter — NYC</title>
 <style>
   :root{--ink:#0f172a;--mute:#64748b;--teal:#0f766e;--accent:#e4572e;--card:#fff;--line:#e6eaf0}
   *{box-sizing:border-box;touch-action:manipulation}
@@ -81,7 +81,7 @@
   <div id="pad"><button data-a="bomb">💥</button><button data-a="rush">⚡</button></div>
 </section>
 <aside id="side">
-  <header class="brand"><div class="logo">🚕</div><div style="flex:1"><h1>Rush Hour Raiders</h1></div><div class="ibs"><button id="trophy" class="ib" title="Achievements">🏆</button><button id="mute" class="ib" title="Sound">🔊</button><button id="shk" class="ib" title="Screen shake">📳</button><button id="info" class="ib" aria-label="How to play" title="How to play">i</button></div></header>
+  <header class="brand"><div class="logo">🚕</div><div style="flex:1"><h1>Hail a Copter</h1></div><div class="ibs"><button id="trophy" class="ib" title="Achievements">🏆</button><button id="mute" class="ib" title="Sound">🔊</button><button id="shk" class="ib" title="Screen shake">📳</button><button id="info" class="ib" aria-label="How to play" title="How to play">i</button></div></header>
   <div class="card">
     <div class="cardhead"><h2>Pilot</h2><span id="online"></span></div>
     <input id="name" maxlength="12" placeholder="Callsign" autocomplete="off">
@@ -147,7 +147,7 @@ async function submitScore(score, level){
 }
 initSB();
 
-// ---------- Rush Hour Raiders ----------
+// ---------- Hail a Copter ----------
 const cv=$("c"), g=cv.getContext("2d"); const W=600,H=640; const DPR=Math.min(2,window.devicePixelRatio||1); cv.width=W*DPR; cv.height=H*DPR;
 function card(x,y,w,h){ g.save(); g.shadowColor="#0f172a40"; g.shadowBlur=30; g.shadowOffsetY=10; g.fillStyle="#fffffff2"; g.beginPath(); g.roundRect(x,y,w,h,22); g.fill(); g.restore(); }
 const keys={}, ptr={active:false,x:240,y:500};
@@ -215,7 +215,7 @@ let got=JSON.parse(localStorage.getItem("rr-ach")||"{}");
 function unlock(id){ if(got[id])return; got[id]=1; try{localStorage.setItem("rr-ach",JSON.stringify(got));}catch(e){} const a=ACH.find(x=>x[0]===id); if(a){ toasts.push({t:3.4,txt:a[3]+" "+a[1]}); beep(880,.25,"triangle",.07,500); } }
 $("trophy").onclick=()=>{ if(state==="play")paused=true; $("achsum").textContent=Object.keys(got).length+" / "+ACH.length+" unlocked"; $("achlist").innerHTML=ACH.map(a=>`<div class="it ${got[a[0]]?"":"lock"}"><b>${a[3]} ${a[1]}</b><span>${a[2]}</span></div>`).join(""); $("tmodal").hidden=false; };
 $("tclose").onclick=()=>{ $("tmodal").hidden=true; }; $("tmodal").addEventListener("click",e=>{ if(e.target.id==="tmodal")$("tmodal").hidden=true; });
-$("share").onclick=async()=>{ const txt=`I scored ${score.toLocaleString()} (stage ${stage}) in Rush Hour Raiders over NYC! Can you beat it?`, url=location.href.split("#")[0]; try{ if(navigator.share) await navigator.share({title:"Rush Hour Raiders",text:txt,url}); else { await navigator.clipboard.writeText(txt+" "+url); $("status").textContent="Score card copied to clipboard"; } }catch(e){} };
+$("share").onclick=async()=>{ const txt=`I scored ${score.toLocaleString()} (stage ${stage}) in Hail a Copter over NYC! Can you beat it?`, url=location.href.split("#")[0]; try{ if(navigator.share) await navigator.share({title:"Hail a Copter",text:txt,url}); else { await navigator.clipboard.writeText(txt+" "+url); $("status").textContent="Score card copied to clipboard"; } }catch(e){} };
 const SAVEK="rr-save-v1";
 function readSave(){ try{ return JSON.parse(localStorage.getItem(SAVEK)||"null"); }catch(e){ return null; } }
 function refreshCont(){ savedInfo=readSave(); const el=$("cont"); el.hidden=!(savedInfo&&state!=="play"&&state!=="shop"); if(savedInfo)el.textContent="▶ Continue · after stage "+savedInfo.stage; }
@@ -446,7 +446,7 @@ function draw(){
   if(msgT>0){ const a=Math.min(1,msgT); g.textAlign="center"; g.font="bold 24px system-ui"; g.lineWidth=6; g.strokeStyle=`rgba(255,255,255,${a})`; g.strokeText(msg,W/2,260); g.fillStyle=`rgba(31,41,55,${a})`; g.fillText(msg,W/2,260); }
   if(paused&&state==="play")drawPause();
   if(state==="shop")drawShopOverlay(); else if(state!=="play"){ card(60,150,W-120,300); g.textAlign="center";
-    g.fillStyle="#e4572e"; g.font="bold 34px system-ui"; g.fillText(state==="over"?"GAME OVER":"RUSH HOUR RAIDERS",W/2,228);
+    g.fillStyle="#e4572e"; g.font="bold 34px system-ui"; g.fillText(state==="over"?"GAME OVER":"HAIL A COPTER",W/2,228);
     g.fillStyle="#1f2937"; g.font="15px system-ui"; g.fillText(state==="over"?"Final score "+score+" · stage "+stage+" · sent to the live board":"Fly your taxi-copter across the five boroughs.",W/2,264);
     g.fillStyle="#64748b"; g.fillText("Tap the ⓘ button for controls and tips",W/2,300); if(savedInfo){ g.fillStyle="#0f766e"; g.font="700 13px system-ui"; g.fillText("Press C to continue after stage "+savedInfo.stage,W/2,326); }
     if(Math.floor(tAll*2)%2===0){ g.fillStyle="#0f766e"; g.font="bold 16px system-ui"; g.fillText("PRESS SPACE / TAP TO "+(state==="over"?"RETRY":"START"),W/2,372); }
