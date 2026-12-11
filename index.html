@@ -92,7 +92,7 @@
   <div id="pad"><button data-a="bomb">💥</button><button data-a="rush">⚡</button></div>
 </section>
 <aside id="side">
-  <header class="brand"><div class="logo">🚕</div><div style="flex:1"><h1>Hail a Copter</h1></div><div class="ibs"><button id="trophy" class="ib" title="Achievements">🏆</button><button id="mute" class="ib" title="Sound">🔊</button><button id="shk" class="ib" title="Screen shake">📳</button><button id="info" class="ib" aria-label="How to play" title="How to play">i</button></div></header>
+  <header class="brand"><div class="logo">🚕</div><div style="flex:1"><h1>Hail a Copter</h1></div><div class="ibs"><button id="trophy" class="ib" title="Achievements">🏆</button><button id="mute" class="ib" title="Sound">🔊</button><button id="shk" class="ib" title="Screen shake">📳</button><button id="pausebtn" class="ib" title="Pause / shop (P)">⏸</button><button id="info" class="ib" aria-label="How to play" title="How to play">i</button></div></header>
   <div class="card">
     <div class="cardhead"><h2>Pilot</h2><span id="online"></span></div>
     <input id="name" maxlength="12" placeholder="Callsign" autocomplete="off">
@@ -189,19 +189,20 @@ const UPG=[
 const IC={cannon:"🍕",spread:"🕊️",laser:"⚡",eng:"🚀",rot:"🌀",arm:"🛡️",horn:"📯",mag:"🧲",bat:"🔋",rock:"🌭"};
 const cost=u=>Math.round(u.base*Math.pow(1+U_(u.id)*.85,1.4)/10)*10;
 function renderShop(){
-  const el=$("shop"); if(!el)return; const open=state==="shop";
+  const el=$("shop"); if(!el)return; const open=state==="shop"||(state==="play"&&paused), shopOnly=state==="shop";
   let h=`<div class="cash">$ ${cash}</div>`;
-  if(!open) h+=`<div class="lock">🔒 Locked · clear a borough to shop</div>`;
+  if(!open) h+=`<div class="lock">🔒 Locked · clear a borough or pause (P) to shop</div>`;
+  else if(!shopOnly) h+=`<div class="lock" style="background:#e0f2fe;color:#075985;border-color:#bae6fd">⏸ Paused · spend your cash, then press P or click the map</div>`;
   else if(summary) h+=`<div class="lock" style="background:#d1fae5;color:#065f46">Payout +$${summary.total}${summary.pen?` (−${Math.round(summary.pen*100)}% for ${summary.hits} hit${summary.hits>1?"s":""})`:" · flawless!"}</div>`;
   h+=`<h3>Weapons</h3>`;
   for(const w of WEAPONS){ const eq=equip===w.id; h+=`<div class="row" title="${w.desc}"><span class="ic">${IC[w.id]}</span><div class="tx"><b>${w.name}</b></div>`+(eq?`<button disabled>EQUIPPED</button>`:own[w.id]?`<button class="eq" data-eq="${w.id}" ${open?"":"disabled"}>EQUIP</button>`:`<button data-buyw="${w.id}" ${open&&cash>=w.price?"":"disabled"}>$${w.price}</button>`)+`</div>`; }
   h+=`<h3>Copter upgrades</h3>`;
   for(const u of UPG){ const l=U_(u.id); h+=`<div class="row" title="${u.desc}"><span class="ic">${IC[u.id]}</span><div class="tx"><b>${u.name}</b><span class="pips">${"■".repeat(l)}${"□".repeat(u.max-l)}</span></div>`+(l>=u.max?`<button disabled>MAX</button>`:`<button data-buyu="${u.id}" ${open&&cash>=cost(u)?"":"disabled"}>$${cost(u)}</button>`)+`</div>`; }
   const lc=500+250*livesBought; h+=`<div class="row"><span class="ic">❤️</span><div class="tx"><b>Spare Pilot</b></div><button data-life="1" ${open&&cash>=lc&&lives<5?"":"disabled"}>$${lc}</button></div>`;
-  if(open) h+=`<button id="launch" class="eq">LAUNCH STAGE ${stage+1} ▶ (Enter)</button>`;
+  if(shopOnly) h+=`<button id="launch" class="eq">LAUNCH STAGE ${stage+1} ▶ (Enter)</button>`;
   el.innerHTML=h;
 }
-$("shop").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b||b.disabled||state!=="shop")return; const d=b.dataset;
+$("shop").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b||b.disabled||!(state==="shop"||(state==="play"&&paused)))return; const d=b.dataset;
   if(b.id==="launch")return launch();
   if(d.eq)equip=d.eq;
   else if(d.buyw){ const w=WEAPONS.find(x=>x.id===d.buyw); if(cash>=w.price){cash-=w.price;own[w.id]=true;equip=w.id;unlock("armed");} }
@@ -210,11 +211,13 @@ $("shop").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!
   beep(600,.08,"triangle",.05,300); saveRun(); renderShop(); });
 function fillInfo(){ $("itemlist").innerHTML=[...WEAPONS.map(w=>[IC[w.id]+" "+w.name,w.desc]),...UPG.map(u=>[IC[u.id]+" "+u.name,u.desc]),["❤️ Spare Pilot","+1 life (max 5)"]].map(([a,b])=>`<div class="it"><b>${a}</b><span>${b}</span></div>`).join(""); }
 fillInfo();
-$("info").onclick=()=>{ if(state==="play")paused=true; $("modal").hidden=false; };
-addEventListener("blur",()=>{ if(state==="play")paused=true; });
+$("pausebtn").onclick=()=>{ if(state==="play")setPaused(!paused); };
+$("info").onclick=()=>{ if(state==="play")setPaused(true); $("modal").hidden=false; };
+addEventListener("blur",()=>{ if(state==="play")setPaused(true); });
 $("close").onclick=()=>{ $("modal").hidden=true; };
 $("modal").addEventListener("click",e=>{ if(e.target.id==="modal")$("modal").hidden=true; });
 addEventListener("keydown",e=>{ if(e.code==="Escape")$("modal").hidden=true; });
+function setPaused(v){ paused=v; renderShop(); }
 function stageBegin(){ midDone=false; trains=[]; stageStart=score; hitsTaken=0; maxCombo=1; shotsF=0; shotsH=0; P.armor=U_("arm"); bombs=Math.max(bombs,2+U_("horn")); }
 function stageClear(){
   const gained=score-stageStart, acc=shotsF?Math.min(1,shotsH/shotsF):0;
@@ -230,7 +233,7 @@ $("mute").onclick=()=>{ SET.mute=!SET.mute; saveSet(); }; $("shk").onclick=()=>{
 const ACH=[["first","Wheels Up","Clear Manhattan","🛫"],["flawless","Untouchable","Clear a borough without a single hit","🛡️"],["grazer","Thrill Seeker","Graze 100 bullets in one run","🔥"],["combo","Chain Reaction","Reach a x5 combo","⛓️"],["rush","Rush Hour!","Activate Rush Hour","⚡"],["armed","Armed & Dangerous","Buy a new weapon","🔫"],["maxed","Fully Loaded","Max out an upgrade","🏁"],["king","Pigeon Toes Up","Defeat the Pigeon King","👑"],["endless","Endless Commute","Reach the endless loop (stage 6)","♾️"],["rich","Tip Jar","Hold $2000 at once","💰"]];
 let got=JSON.parse(localStorage.getItem("rr-ach")||"{}");
 function unlock(id){ if(got[id])return; got[id]=1; try{localStorage.setItem("rr-ach",JSON.stringify(got));}catch(e){} const a=ACH.find(x=>x[0]===id); if(a){ toasts.push({t:3.4,txt:a[3]+" "+a[1]}); beep(880,.25,"triangle",.07,500); } }
-$("trophy").onclick=()=>{ if(state==="play")paused=true; $("achsum").textContent=Object.keys(got).length+" / "+ACH.length+" unlocked"; $("achlist").innerHTML=ACH.map(a=>`<div class="it ${got[a[0]]?"":"lock"}"><b>${a[3]} ${a[1]}</b><span>${a[2]}</span></div>`).join(""); $("tmodal").hidden=false; };
+$("trophy").onclick=()=>{ if(state==="play")setPaused(true); $("achsum").textContent=Object.keys(got).length+" / "+ACH.length+" unlocked"; $("achlist").innerHTML=ACH.map(a=>`<div class="it ${got[a[0]]?"":"lock"}"><b>${a[3]} ${a[1]}</b><span>${a[2]}</span></div>`).join(""); $("tmodal").hidden=false; };
 $("tclose").onclick=()=>{ $("tmodal").hidden=true; }; $("tmodal").addEventListener("click",e=>{ if(e.target.id==="tmodal")$("tmodal").hidden=true; });
 $("share").onclick=async()=>{ const c=document.createElement("canvas"); c.width=1200; c.height=630; const x=c.getContext("2d");
   const gr=x.createLinearGradient(0,0,1200,630); gr.addColorStop(0,"#0f172a"); gr.addColorStop(.6,"#1e3a8a"); gr.addColorStop(1,"#f59e0b"); x.fillStyle=gr; x.fillRect(0,0,1200,630);
@@ -262,14 +265,14 @@ function resetGame(){ score=0;lives=MODE==="chill"?5:MODE==="hard"?1:3;stage=1;b
 function start(){ paused=false; newRun(); resetGame(); state="play"; say("STAGE 1 · "+stg().name); renderShop(); refreshCont(); musicStart(); }
 addEventListener("keydown",e=>{ if(e.target===nameEl)return; if(e.code==="KeyM"){ SET.mute=!SET.mute; saveSet(); return; } keys[e.code]=true;
   if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();
-  if(e.code==="KeyP"&&state==="play"){ paused=!paused; return; }
+  if(e.code==="KeyP"&&state==="play"){ setPaused(!paused); return; }
   if(state==="play"&&paused)return;
   if(state==="shop"){ if(e.code==="Enter"||e.code==="Space")launch(); return; }
   if(state!=="play"){ if(e.code==="KeyC"&&state!=="shop"){ loadRun(); return; } if(e.code==="Space"||e.code==="Enter")start(); return; }
   if(e.code==="Space"||e.code==="KeyB")bomb(); if(e.code==="ShiftLeft"||e.code==="ShiftRight"||e.code==="KeyR")rush(); });
 addEventListener("keyup",e=>keys[e.code]=false);
 function cvPos(e){ const r=cv.getBoundingClientRect(); return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}; }
-cv.addEventListener("pointerdown",e=>{ if(state==="play"&&paused){ paused=false; return; } if(state==="shop")return; if(state!=="play"){start();return;} ptr.active=true; const p=cvPos(e); ptr.x=p.x; ptr.y=p.y-50; try{cv.setPointerCapture(e.pointerId)}catch(_){} });
+cv.addEventListener("pointerdown",e=>{ if(state==="play"&&paused){ setPaused(false); return; } if(state==="shop")return; if(state!=="play"){start();return;} ptr.active=true; const p=cvPos(e); ptr.x=p.x; ptr.y=p.y-50; try{cv.setPointerCapture(e.pointerId)}catch(_){} });
 cv.addEventListener("pointermove",e=>{ if(!ptr.active)return; const p=cvPos(e); ptr.x=p.x; ptr.y=p.y-50; });
 addEventListener("pointerup",()=>ptr.active=false);
 document.querySelectorAll("#pad button").forEach(b=>b.addEventListener("pointerdown",e=>{ e.preventDefault(); e.stopPropagation(); if(state==="shop")return; if(state!=="play"){start();return;} b.dataset.a==="bomb"?bomb():rush(); }));
@@ -501,7 +504,7 @@ function draw(){
     if(Math.floor(tAll*2)%2===0){ g.fillStyle="#0f766e"; g.font="bold 16px system-ui"; g.fillText("PRESS SPACE / TAP TO "+(state==="over"?"RETRY":"START"),W/2,396); }
      }
 }
-function drawPause(){ g.fillStyle="#0f172a40"; g.fillRect(0,0,W,H); card(130,230,W-260,170); g.textAlign="center"; g.fillStyle="#0f172a"; g.font="800 30px system-ui,sans-serif"; g.fillText("PAUSED",W/2,292); g.fillStyle="#64748b"; g.font="600 14px system-ui,sans-serif"; g.fillText("Press P or click the map to resume",W/2,326); g.fillText("Score "+score+" · Stage "+stage,W/2,354); }
+function drawPause(){ g.fillStyle="#0f172a40"; g.fillRect(0,0,W,H); card(130,230,W-260,170); g.textAlign="center"; g.fillStyle="#0f172a"; g.font="800 30px system-ui,sans-serif"; g.fillText("PAUSED",W/2,292); g.fillStyle="#64748b"; g.font="600 14px system-ui,sans-serif"; g.fillText("Press P or click the map to resume · Hangar is open",W/2,326); g.fillText("Score "+score+" · Stage "+stage,W/2,354); }
 function demoUpdate(dt){ demoT+=dt; P.x=W/2+Math.sin(demoT*.9)*200; P.y=545+Math.sin(demoT*1.7)*14; P.inv=0; P.shield=0; P.fire-=dt;
   if(P.fire<=0){ P.fire=.1; S.push({x:P.x,y:P.y-16,vx:0,vy:-640,dmg:1,pier:0,k:"cannon"}); }
   if(Math.random()<dt*1.6)spawn("drone",60+Math.random()*(W-120),-20,{vy:110,amp:30+Math.random()*30}); if(Math.random()<dt*.7)spawn("pigeon",60+Math.random()*(W-120),-20,{vy:140});
