@@ -64,6 +64,10 @@
   .ibs{display:flex;gap:6px} .ib{font-size:15px!important;font-style:normal!important;font-family:system-ui!important}
   #info{font:italic 800 17px Georgia,serif!important}
   .pill{border:0;background:#f1f5f9;border-radius:99px;padding:5px 11px;font:inherit;font-size:11px;font-weight:700;cursor:pointer;color:var(--ink)} .pill:hover{background:#e2e8f0}
+  #playbtn{margin-top:10px;width:100%;border:0;border-radius:12px;padding:13px;font:inherit;font-size:15px;font-weight:800;background:linear-gradient(180deg,#fb7a4f,#e4572e);color:#fff;cursor:pointer;box-shadow:0 10px 20px -10px #e4572e;animation:pl 1.6s ease-in-out infinite} #playbtn[hidden]{display:none}
+  @keyframes pl{50%{transform:scale(1.025)}}
+  .seg{display:flex;background:#f1f5f9;border-radius:12px;padding:3px;margin-top:10px} .seg button{flex:1;border:0;background:transparent;padding:7px;border-radius:9px;font:inherit;font-size:12px;font-weight:700;color:var(--mute);cursor:pointer} .seg button.on{background:#fff;color:var(--ink);box-shadow:0 2px 6px #0f172a1f}
+  .tabs{display:flex;gap:6px;margin-bottom:8px} .pill.on{background:var(--ink);color:#fff}
   #cont{margin-top:10px;width:100%;border:0;border-radius:12px;padding:11px;font:inherit;font-weight:800;background:linear-gradient(180deg,#14b8a6,#0f766e);color:#fff;cursor:pointer}
   #cont[hidden]{display:none}
   #tmodal{position:fixed;inset:0;background:#0f172a66;backdrop-filter:blur(6px);display:grid;place-items:center;z-index:50;padding:16px} #tmodal[hidden]{display:none}
@@ -92,17 +96,20 @@
   <div class="card">
     <div class="cardhead"><h2>Pilot</h2><span id="online"></span></div>
     <input id="name" maxlength="12" placeholder="Callsign" autocomplete="off">
+    <button id="playbtn" hidden>▶ Play</button>
     <button id="cont" hidden></button>
+    <div class="seg" id="modes"><button data-m="chill" title="5 lives, slower bullets, runs are not ranked">Chill</button><button data-m="normal">Normal</button><button data-m="hard" title="1 life, faster bullets, +50% cash">Hardcore</button></div>
   </div>
   <div class="card"><div class="cardhead"><h2>Hangar</h2></div><div id="shop"></div></div>
-  <div class="card"><div class="cardhead"><h2>Live leaderboard</h2><button id="share" class="pill">Share score</button></div><ol id="lb"></ol><div id="status">connecting…</div></div>
+  <div class="card"><div class="cardhead"><h2>Live leaderboard</h2><button id="share" class="pill">Share score</button></div>
+    <div class="tabs"><button id="tAll" class="pill on">All-time</button><button id="tDay" class="pill">Today</button></div><ol id="lb"></ol><div id="status">connecting…</div></div>
 </aside>
 </main>
 <div id="tmodal" hidden><div class="sheet"><button id="tclose" aria-label="Close" style="position:absolute;top:14px;right:14px;width:32px;height:32px;border-radius:50%;border:0;background:#f1f5f9;cursor:pointer;font-size:14px">✕</button><h3>Achievements</h3><p id="achsum"></p><div id="achlist"></div></div></div>
 <div id="modal" hidden><div class="sheet"><button id="close" aria-label="Close">✕</button>
   <h3>How to play</h3>
   <p>Fly the taxi-copter over the five boroughs, destroy everything, and beat the giant rat boss to clear each borough.</p>
-  <div class="keys"><span><kbd>Drag</kbd> / <kbd>WASD</kbd> fly (auto-fire)</span><span><kbd>Space</kbd> horn bomb</span><span><kbd>Shift</kbd> Rush Hour</span></div>
+  <div class="keys"><span><kbd>Drag</kbd> / <kbd>WASD</kbd> fly (auto-fire)</span><span><kbd>Space</kbd> horn bomb</span><span><kbd>Shift</kbd> Rush Hour</span><span><kbd>P</kbd> pause</span><span><kbd>M</kbd> mute</span></div><h4>Modes</h4><p>Chill: 5 lives, slower bullets, runs not ranked. Normal: the standard game. Hardcore: 1 life, faster bullets, +50% cash.</p>
   <h4>Rush Hour</h4><p>Graze enemy bullets and chain kills to fill the meter, then activate it for slow-motion, double score and rapid fire.</p>
   <h4>Pickups</h4><p>☕ weapon power-up · 🍕 extra horn bomb · 🎫 shield</p>
   <h4>Cash &amp; the Hangar</h4><p>Clearing a borough pays out from your score, accuracy, a x5 combo and a no-hit bonus. Every hit you take costs 20% of the payout. Spend it on weapons and copter upgrades between stages.</p>
@@ -121,10 +128,10 @@ function renderLB(rows, newId){
   $("lb").innerHTML = rows.map((r,i)=>`<li class="${r.id===newId?'new':''}"><span class="rk">${i+1}</span><span class="nm">${esc(r.name)}</span><span class="sc">${r.score.toLocaleString()} <small>S${r.level}</small></span></li>`).join("") || "<li><span class=\"nm\">No scores yet. Be the first pilot!</span></li>";
 }
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
-let board = [];
+let board = [], lbToday=false;
 async function loadBoard(){
   if(!sb){ board = JSON.parse(localStorage.getItem("prk-local")||"[]"); renderLB(board); return; }
-  const {data,error} = await sb.from("scores").select("*").order("score",{ascending:false}).limit(10);
+  let q=sb.from("scores").select("*"); if(lbToday)q=q.gte("created_at",new Date(new Date().setUTCHours(0,0,0,0)).toISOString()); const {data,error} = await q.order("score",{ascending:false}).limit(10);
   if(error){ $("status").textContent = "db error: "+error.message; return; }
   board = data; renderLB(board);
 }
@@ -133,7 +140,7 @@ function initSB(){
   sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   loadBoard();
   sb.channel("scores-live").on("postgres_changes",{event:"INSERT",schema:"public",table:"scores"}, p=>{
-    board.push(p.new); board.sort((a,b)=>b.score-a.score); board = board.slice(0,10); renderLB(board,p.new.id);
+    if(lbToday&&new Date(p.new.created_at)<new Date(new Date().setUTCHours(0,0,0,0)))return; board.push(p.new); board.sort((a,b)=>b.score-a.score); board = board.slice(0,10); renderLB(board,p.new.id);
   }).subscribe(s=>{ if(s==="SUBSCRIBED") $("status").textContent="● live (Supabase Realtime)"; });
   const lobby=sb.channel("lobby",{config:{presence:{key:Math.random().toString(36).slice(2)}}});
   lobby.on("presence",{event:"sync"},()=>{ const n=Object.keys(lobby.presenceState()).length; $("online").textContent="🛩 "+n+" pilot"+(n===1?"":"s")+" online now"; }).subscribe(async st=>{ if(st==="SUBSCRIBED") await lobby.track({t:Date.now()}); });
@@ -153,6 +160,7 @@ async function submitScore(score, level){
   }
 }
 initSB();
+for(const [id,v] of [["tAll",false],["tDay",true]]) $(id).onclick=()=>{ lbToday=v; $("tAll").classList.toggle("on",!v); $("tDay").classList.toggle("on",v); loadBoard(); };
 
 // ---------- Hail a Copter ----------
 const cv=$("c"), g=cv.getContext("2d"); const W=600,H=640; const DPR=Math.min(2,window.devicePixelRatio||1); cv.width=W*DPR; cv.height=H*DPR;
@@ -167,7 +175,7 @@ const STG=[
 ];
 let _sk=0,_sv; const stg=()=>{ if(_sk!==stage){ _sk=stage; const b=STG[(stage-1)%5]; _sv=stage>5?Object.assign({},b,{name:b.name+" · LOOP "+Math.ceil((stage-5)/5)}):b; } return _sv; };
 let state="title",P,E=[],B=[],S=[],U=[],F=[],R=[],pops=[],boss=null,score=0,lives=3,stage=1,t=0,waveT=1,bombs=2,rushM=0,rushT=0,combo=1,comboT=0,tAll=0,shake=0,msg="",msgT=0,scroll=0,AC=null;
-let kills=0,runMaxCombo=1,best=+(localStorage.getItem("rr-best")||0),newBest=false,flash=0,freeze=0,hint="",hintT=0,hs={},demoT=0,TUT=!!localStorage.getItem("rr-tut"),mus=null,mstep=0,paused=false,savedInfo=null,stageOffset=0,midDone=false,trains=[],grazes=0,toasts=[],cash=0,up={},own={cannon:true},equip="cannon",stageStart=0,hitsTaken=0,maxCombo=1,shotsF=0,shotsH=0,summary=null,livesBought=0;
+let MODE=localStorage.getItem("rr-mode")||"normal",rdy=false,kills=0,runMaxCombo=1,best=+(localStorage.getItem("rr-best")||0),newBest=false,flash=0,freeze=0,hint="",hintT=0,hs={},demoT=0,TUT=!!localStorage.getItem("rr-tut"),mus=null,mstep=0,paused=false,savedInfo=null,stageOffset=0,midDone=false,trains=[],grazes=0,toasts=[],cash=0,up={},own={cannon:true},equip="cannon",stageStart=0,hitsTaken=0,maxCombo=1,shotsF=0,shotsH=0,summary=null,livesBought=0;
 const U_=n=>up[n]||0;
 const WEAPONS=[{id:"cannon",name:"Pizza Cannon",desc:"Reliable. Coffee power-ups add barrels.",price:0},{id:"spread",name:"Pigeon Scatter",desc:"Wide fan of shots. Crushes swarms.",price:700},{id:"laser",name:"Subway Laser",desc:"Rapid piercing beam. Hits several enemies.",price:1400}];
 const UPG=[
@@ -211,10 +219,10 @@ function stageBegin(){ midDone=false; trains=[]; stageStart=score; hitsTaken=0; 
 function stageClear(){
   const gained=score-stageStart, acc=shotsF?Math.min(1,shotsH/shotsF):0;
   const items=[["Score "+gained+" ÷ 60",Math.floor(gained/60)],["Borough cleared",150+50*stage],["Accuracy "+Math.round(acc*100)+"%",Math.floor(250*Math.max(0,Math.min(1,(acc-.25)/.6)))],["Max combo x"+maxCombo,maxCombo>=5?150:0],["Flawless (no hits)",hitsTaken===0?350:0]];
-  const sub=items.reduce((a,b)=>a+b[1],0), pen=Math.min(.6,.2*hitsTaken), total=Math.floor(sub*(1-pen)*(stage>5?1.25:1));
+  const sub=items.reduce((a,b)=>a+b[1],0), pen=Math.min(.6,.2*hitsTaken), total=Math.floor(sub*(1-pen)*(stage>5?1.25:1)*(MODE==="hard"?1.5:MODE==="chill"?.75:1));
   cash+=total; if(stage===1){ unlock("first"); TUT=true; try{localStorage.setItem("rr-tut","1");}catch(e){} }  if(hitsTaken===0)unlock("flawless"); if(cash>=2000)unlock("rich"); saveRun(); summary={items,pen,total,hits:hitsTaken}; state="shop"; ptr.active=false; beep(660,.4,"triangle",.07,500); renderShop(); }
 function launch(){ if(state!=="shop")return; paused=false; stage++; t=0; waveT=3; boss=null; E=[];B=[];S=[];U=[]; P.x=W/2;P.y=540;P.inv=2.5; stageBegin(); summary=null; state="play"; say(stage===6?"ENDLESS LOOP · bosses return stronger":"STAGE "+stage+" · "+stg().name); if(stage===6)unlock("endless"); renderShop(); }
-const SET=Object.assign({mute:false,shake:true},JSON.parse(localStorage.getItem("rr-set")||"{}"));
+const SET=Object.assign({mute:false,shake:!matchMedia("(prefers-reduced-motion: reduce)").matches},JSON.parse(localStorage.getItem("rr-set")||"{}"));
 function musicStart(){ if(mus||SET.mute)return; mus=setInterval(()=>{ if(SET.mute||state!=="play"||paused)return; const p=boss?1:Math.min(1,t/44); const root=[55,55,65.41,49][(mstep>>3)&3], arp=[220,261.6,329.6,392,329.6,261.6,220,196];
     if(mstep%2===0)beep(root*(p>.7?1:2),.17,"triangle",.045); if(mstep%2===1||p>.5)beep(arp[mstep%8]*(p>.7?.5:1),.09,"square",.012+.008*p); if(p>.55&&mstep%4===2)beep(1800,.02,"square",.006); mstep++; },145); }
 function saveSet(){ try{localStorage.setItem("rr-set",JSON.stringify(SET));}catch(e){} $("mute").textContent=SET.mute?"🔇":"🔊"; $("shk").textContent=SET.shake?"📳":"📴"; }
@@ -234,20 +242,25 @@ $("share").onclick=async()=>{ const c=document.createElement("canvas"); c.width=
   c.toBlob(async blob=>{ const f=new File([blob],"hail-a-copter-score.png",{type:"image/png"}); try{ if(navigator.canShare&&navigator.canShare({files:[f]})) await navigator.share({files:[f],title:"Hail a Copter",text:"I scored "+score.toLocaleString()+" in Hail a Copter! "+location.origin}); else { const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=f.name; a.click(); $("status").textContent="Score card saved as an image"; } }catch(e){} }); };
 const SAVEK="rr-save-v1";
 function readSave(){ try{ return JSON.parse(localStorage.getItem(SAVEK)||"null"); }catch(e){ return null; } }
-function refreshCont(){ savedInfo=readSave(); const el=$("cont"); el.hidden=!(savedInfo&&state!=="play"&&state!=="shop"); if(savedInfo)el.textContent="▶ Continue · after stage "+savedInfo.stage; }
-function saveRun(){ try{ localStorage.setItem(SAVEK,JSON.stringify({stage,cash,up,own,equip,lives,bombs,livesBought})); }catch(e){} refreshCont(); }
+function refreshCont(){ savedInfo=readSave(); const el=$("cont"); el.hidden=!(savedInfo&&state!=="play"&&state!=="shop"); $("playbtn").hidden=!(state==="title"||state==="over"); $("playbtn").textContent=state==="over"?"↻ Play again":"▶ Play"; if(savedInfo)el.textContent="▶ Continue · after stage "+savedInfo.stage; }
+function saveRun(){ try{ localStorage.setItem(SAVEK,JSON.stringify({stage,cash,up,own,equip,lives,bombs,livesBought,mode:MODE})); }catch(e){} refreshCont(); }
 function clearRun(){ try{localStorage.removeItem(SAVEK);}catch(e){} refreshCont(); }
-function loadRun(){ const d=readSave(); if(!d||state==="play"||state==="shop")return; newRun(); resetGame(); stage=d.stage; cash=d.cash; up=d.up||{}; own=d.own||{cannon:true}; equip=d.equip||"cannon"; lives=d.lives; bombs=d.bombs; livesBought=d.livesBought||0; stageOffset=d.stage; score=0; summary=null; state="shop"; renderShop(); refreshCont(); }
+function loadRun(){ const d=readSave(); if(!d||state==="play"||state==="shop")return; MODE=d.mode||"normal"; paintMode(); newRun(); resetGame(); stage=d.stage; cash=d.cash; up=d.up||{}; own=d.own||{cannon:true}; equip=d.equip||"cannon"; lives=d.lives; bombs=d.bombs; livesBought=d.livesBought||0; stageOffset=d.stage; score=0; summary=null; state="shop"; renderShop(); refreshCont(); }
 $("cont").onclick=loadRun;
+$("playbtn").onclick=()=>{ if(state==="title"||state==="over")start(); };
+function paintMode(){ document.querySelectorAll("#modes button").forEach(b=>b.classList.toggle("on",b.dataset.m===MODE)); }
+document.querySelectorAll("#modes button").forEach(b=>b.onclick=()=>{ if(state==="play"||state==="shop")return; MODE=b.dataset.m; try{localStorage.setItem("rr-mode",MODE);}catch(e){} paintMode(); resetGame(); });
+paintMode();
+function buzz(ms){ try{ if(navigator.vibrate)navigator.vibrate(ms); }catch(e){} }
 function rnd(i){ const s=Math.sin(i*127.1+311.7)*43758.5453; return s-Math.floor(s); }
 function beep(f,d=.08,type="square",v=.04,slide=0){ if(SET.mute)return; try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)(); const o=AC.createOscillator(),a=AC.createGain(); o.type=type;o.frequency.value=f; if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f+slide),AC.currentTime+d); a.gain.value=v; a.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d); o.connect(a);a.connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){} }
 function burst(x,y,n,cols,sp=160){ for(let i=0;i<n;i++){ const a=Math.random()*6.28,s=30+Math.random()*sp; F.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.4+Math.random()*.5,c:cols[i%cols.length]}); } }
 function pop(x,y,tx){ pops.push({x,y,t:tx,life:1}); }
 function say(m){ msg=m; msgT=2.2; }
-function resetGame(){ score=0;lives=3;stage=1;bombs=2;rushM=0;rushT=0;combo=1;comboT=0;t=0;waveT=1.5;boss=null;E=[];B=[];S=[];U=[];R=[];
+function resetGame(){ score=0;lives=MODE==="chill"?5:MODE==="hard"?1:3;stage=1;bombs=2;rushM=0;rushT=0;combo=1;comboT=0;t=0;waveT=1.5;boss=null;E=[];B=[];S=[];U=[];R=[];
   P={x:W/2,y:540,inv:0,shield:0,fire:0,rk:0,w:1,armor:0}; ptr.active=false; cash=0;up={};own={cannon:true};equip="cannon";livesBought=0;summary=null; grazes=0; stageOffset=0; kills=0; runMaxCombo=1; newBest=false; hs={}; hint=""; hintT=0; stageBegin(); renderShop(); }
 function start(){ paused=false; newRun(); resetGame(); state="play"; say("STAGE 1 · "+stg().name); renderShop(); refreshCont(); musicStart(); }
-addEventListener("keydown",e=>{ if(e.target===nameEl)return; keys[e.code]=true;
+addEventListener("keydown",e=>{ if(e.target===nameEl)return; if(e.code==="KeyM"){ SET.mute=!SET.mute; saveSet(); return; } keys[e.code]=true;
   if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();
   if(e.code==="KeyP"&&state==="play"){ paused=!paused; return; }
   if(state==="play"&&paused)return;
@@ -273,9 +286,9 @@ function wave(){
   else if(r<.84){ const cx=100+Math.random()*(W-200); for(let i=0;i<5;i++) spawn("pigeon",cx+(i-2)*28,-20-Math.abs(i-2)*24,{vy:150+d*8}); }
   else { for(let i=0;i<3;i++) spawn("chute",60+Math.random()*(W-120),-20-i*50); }
 }
-function eb(x,y,ang,sp,r=5){ const k=Math.min(1.8,1+stage*.05)*(stage===1?.85:1); B.push({x,y,vx:Math.cos(ang)*sp*k,vy:Math.sin(ang)*sp*k,r}); }
+function eb(x,y,ang,sp,r=5){ const k=Math.min(1.8,1+stage*.05)*(stage===1?.85:1)*(MODE==="chill"?.8:MODE==="hard"?1.2:1); B.push({x,y,vx:Math.cos(ang)*sp*k,vy:Math.sin(ang)*sp*k,r}); }
 function aim(e){ return Math.atan2(P.y-e.y,P.x-e.x); }
-function bomb(){ if(state!=="play"||bombs<=0)return; bombs--; B=[]; flash=.6; R.push({x:P.x,y:P.y,r:10,life:.6,max:520}); shake=14; beep(90,.5,"sawtooth",.08,-40);
+function bomb(){ if(state!=="play"||bombs<=0)return; bombs--; B=[]; flash=.6; buzz(80); R.push({x:P.x,y:P.y,r:10,life:.6,max:520}); shake=14; beep(90,.5,"sawtooth",.08,-40);
   for(const e of E.slice()){ e.hp-=e===boss?30:20; e.hit=.15; if(e.hp<=0)kill(e); } say("HONK!"); }
 function rush(){ if(state!=="play"||rushM<100||rushT>0)return; rushT=6; rushM=0; unlock("rush"); say("RUSH HOUR! x2 score"); beep(300,.4,"triangle",.07,500); }
 function drop(x,y,force){ const r=Math.random(); if(force||r<.3){ const k=force||(r<.12?"coffee":r<.2?"pizza":"card"); U.push({x,y,k}); } }
@@ -284,19 +297,19 @@ function kill(e){
   if(e!==boss) rushM=Math.min(100,rushM+(4+combo)*(1+.15*U_("bat")));
   burst(e.x,e.y,e===boss?60:14,["#ffb703","#e4572e","#64748b","#fff"]); beep(e===boss?80:200,e===boss?.6:.1,"sawtooth",.05,-60); shake=Math.max(shake,e===boss?18:3);
   if(e.type==="king"){ drop(e.x,e.y,"coffee"); unlock("king"); } else if(e.type==="cart")drop(e.x,e.y); else if(e.type==="blimp")drop(e.x,e.y,"coffee"); else if(e.type==="truck"||e.type==="chute")drop(e.x,e.y); else if(e.type==="drone"&&Math.random()<.05)drop(e.x,e.y);
-  if(e===boss){ flash=.9; freeze=.14; for(let i=0;i<8;i++)setTimeout(()=>burst(e.x+(Math.random()-.5)*120,e.y+(Math.random()-.5)*70,24,["#ffb703","#e4572e","#fff"],220),i*110); boss=null; B=[]; score+=3000*stage; E=[]; S=[]; stageClear(); }
+  if(e===boss){ flash=.9; freeze=.14; buzz([60,40,140]); for(let i=0;i<8;i++)setTimeout(()=>burst(e.x+(Math.random()-.5)*120,e.y+(Math.random()-.5)*70,24,["#ffb703","#e4572e","#fff"],220),i*110); boss=null; B=[]; score+=3000*stage; E=[]; S=[]; stageClear(); }
 }
 function capDist(x,y){ const cy=Math.max(P.y-9,Math.min(P.y+25,y)); return Math.hypot(x-P.x,y-cy); }
-function hurt(){ if(P.inv>0||state!=="play")return; hitsTaken++; if(P.armor>0){ P.armor--; P.inv=1.2; burst(P.x,P.y,14,["#94a3b8","#fff"]); beep(250,.2,"triangle",.06,-100); shake=6; return; } if(P.shield>0){ P.shield=0; P.inv=1; burst(P.x,P.y,12,["#14b8a6","#fff"]); beep(300,.2,"triangle",.06,-100); return; }
-  lives--; combo=1; shake=16; burst(P.x,P.y,36,["#ffd000","#e4572e","#fff"]); beep(160,.5,"sawtooth",.08,-120); P.w=Math.max(1,P.w-1); P.inv=2.5; B=[]; P.x=W/2; P.y=540;
-  if(lives<=0){ state="over"; newBest=score>best; if(newBest){ best=score; try{localStorage.setItem("rr-best",best);}catch(e){} } clearRun(); renderShop(); submitScore(score,Math.max(1,stage-stageOffset)); } }
+function hurt(){ if(P.inv>0||state!=="play")return; hitsTaken++; if(P.armor>0){ P.armor--; P.inv=1.2; buzz(40); burst(P.x,P.y,14,["#94a3b8","#fff"]); beep(250,.2,"triangle",.06,-100); shake=6; return; } if(P.shield>0){ P.shield=0; P.inv=1; burst(P.x,P.y,12,["#14b8a6","#fff"]); beep(300,.2,"triangle",.06,-100); return; }
+  lives--; combo=1; shake=16; buzz(150); burst(P.x,P.y,36,["#ffd000","#e4572e","#fff"]); beep(160,.5,"sawtooth",.08,-120); P.w=Math.max(1,P.w-1); P.inv=2.5; B=[]; P.x=W/2; P.y=540;
+  if(lives<=0){ state="over"; newBest=score>best; if(newBest){ best=score; try{localStorage.setItem("rr-best",best);}catch(e){} } clearRun(); renderShop(); if(MODE==="chill")$("status").textContent="Chill runs are not ranked"; else submitScore(score,Math.max(1,stage-stageOffset)); } }
 
 function update(dt){
   tAll+=dt; const ts=rushT>0?.5:1, ed=dt*ts; scroll+=(110+stage*8)*ed;
   if(hintT>0)hintT-=dt;
   if(stage===1){ if(!TUT){ for(const [tm,tx] of [[1,"Drag or use WASD to fly. Your copter fires automatically."],[9,"Red bullets hurt. Graze them to charge RUSH HOUR."],[17,"Grab ☕ coffee for more firepower."],[26,"Press SPACE for the horn bomb: it clears every bullet."],[34,"Fill the Rush meter, then press SHIFT for slow-mo and x2 score."]]){ if(t>=tm&&!hs[tm]){ hs[tm]=1; hint=tx; hintT=5; } } }
     if(t>8&&!hs.cof){ hs.cof=1; U.push({x:W/2+(Math.random()-.5)*200,y:-20,k:"coffee"}); } if(t>22&&!hs.crd){ hs.crd=1; U.push({x:W/2+(Math.random()-.5)*240,y:-20,k:"card"}); } }
-  if(msgT>0)msgT-=dt; if(rushT>0)rushT-=dt; comboT-=dt; if(comboT<=0)combo=1; P.inv-=dt; P.shield-=dt; P.fire-=dt;
+  if(msgT>0)msgT-=dt; if(rushT>0)rushT-=dt; comboT-=dt; if(comboT<=0)combo=1; if(rushM>=100&&!rdy){ rdy=true; beep(1000,.22,"triangle",.06,500); say("RUSH HOUR READY · SHIFT"); } if(rushM<100)rdy=false; if(Math.random()<dt*45)F.push({x:P.x+(Math.random()-.5)*5,y:P.y+24,vx:(Math.random()-.5)*20,vy:70+Math.random()*50,life:.28,c:Math.random()<.5?"#cbd5e1":"#fde68a"}); P.inv-=dt; P.shield-=dt; P.fire-=dt;
   // move
   const sp=270*(1+.08*U_("eng")); let dx=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0), dy=(keys.ArrowDown||keys.KeyS?1:0)-(keys.ArrowUp||keys.KeyW?1:0);
   if(ptr.active){ P.x+=(ptr.x-P.x)*Math.min(1,dt*14); P.y+=(ptr.y-P.y)*Math.min(1,dt*14); } else { const m=Math.hypot(dx,dy)||1; P.x+=dx/m*sp*dt; P.y+=dy/m*sp*dt; }
@@ -412,6 +425,7 @@ function drawBg(){
     g.fillStyle=S_.road; g.fillRect(0,y+BH-24,W,24); g.fillStyle="#ffffffaa"; for(let x=0;x<W;x+=40)g.fillRect(x,y+BH-13,20,2);
     for(let c=0;c<5;c++){ g.fillStyle=S_.road; g.fillRect(c*120+96,y,24,BH-24); }
     for(let j=0;j<2;j++){ const cx=((rnd(seed+j*5)*W+tAll*(j?50:-40))%W+W)%W; g.fillStyle=["#ffd000","#ef4444","#3b82f6","#fff"][(rnd(seed+j)*4|0)]; g.fillRect(cx,y+BH-20+j*9,14,7); } }
+  for(let i=0;i<3;i++){ const cx=((i*230+tAll*16)%(W+400))-200, cy=((i*280+scroll*.4)%(H+300))-150; g.fillStyle="rgba(15,23,42,.07)"; g.beginPath(); g.ellipse(cx,cy,130,70,.3,0,7); g.fill(); }
   applyLight(BH,base);
 }
 function drawPlayer(){
@@ -472,7 +486,7 @@ function draw(){
   g.textAlign="right"; g.fillStyle="#e11d48"; g.font="800 16px system-ui,sans-serif"; g.fillText("♥".repeat(Math.max(0,lives)),W-22,32);
   g.fillStyle="#475569"; g.font="700 10.5px system-ui,sans-serif"; g.fillText("$"+cash+"  ·  HORN "+bombs+(P&&P.armor?"  ·  ARMOR "+P.armor:"")+"  ·  PWR "+(P?P.w:1),W-22,49);
   if(combo>1){ pill(W/2-48,10,96,30); g.textAlign="center"; g.fillStyle="#e4572e"; g.font="800 14px system-ui,sans-serif"; g.fillText("COMBO x"+combo,W/2,30); }
-  { const mw=260,mx=W/2-mw/2,my=H-34; pill(mx-12,my-18,mw+24,40); g.fillStyle="#e2e8f0"; g.beginPath(); g.roundRect(mx,my,mw,12,6); g.fill();
+  { const mw=260,mx=W/2-mw/2,my=H-34; pill(mx-12,my-18,mw+24,40); if(rushM>=100&&rushT<=0){ g.strokeStyle="rgba(249,115,22,"+(.5+.4*Math.sin(tAll*9))+")"; g.lineWidth=3; g.beginPath(); g.roundRect(mx-12,my-18,mw+24,40,14); g.stroke(); } g.fillStyle="#e2e8f0"; g.beginPath(); g.roundRect(mx,my,mw,12,6); g.fill();
     const fw=mw*(rushT>0?rushT/6:rushM/100); if(fw>1){ const gr=g.createLinearGradient(mx,0,mx+mw,0); gr.addColorStop(0,"#fbbf24"); gr.addColorStop(1,rushM>=100||rushT>0?"#ef4444":"#f97316"); g.fillStyle=gr; g.beginPath(); g.roundRect(mx,my,fw,12,6); g.fill(); }
     g.fillStyle="#334155"; g.font="800 9.5px system-ui,sans-serif"; g.textAlign="center"; g.fillText(rushT>0?"RUSH HOUR ACTIVE":(rushM>=100?"RUSH HOUR READY · SHIFT":"RUSH METER"),W/2,my-5); }
   const bb=boss||E.find(q=>q.type==="king"); if(bb){ pill(60,66,W-120,30); g.fillStyle="#e2e8f0"; g.beginPath(); g.roundRect(72,82,W-144,8,4); g.fill(); g.fillStyle="#e11d48"; g.beginPath(); g.roundRect(72,82,Math.max(2,(W-144)*Math.max(0,bb.hp/bb.maxhp)),8,4); g.fill(); g.fillStyle="#334155"; g.font="800 10px system-ui,sans-serif"; g.textAlign="center"; g.fillText(bb===boss?stg().boss:"PIGEON KING",W/2,78); }
