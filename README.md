@@ -1,6 +1,6 @@
 # 🚕 Hail a Copter
 
-**A NYC arcade shoot-'em-up.** Hail a taxi... that happens to be a gunship. Fly over Manhattan, Brooklyn, Queens, the Bronx and Staten Island, beat a giant rat boss in every borough, then earn cash and upgrade your ride in the Hangar.
+**A NYC arcade shoot-'em-up.** Hail a taxi... that happens to be a gunship. Fly over Manhattan, Brooklyn, Queens, the Bronx, Staten Island, Central Park, Times Square, Coney Island, JFK and Wall Street, beat ten unique bosses, each with its own attack pattern, then earn cash and upgrade your ride in the Hangar.
 
 ▶ **Play:** https://hail-a-copter.vercel.app  ·  built for Supabase Builder Day NYC (10 Dec 2026)
 
